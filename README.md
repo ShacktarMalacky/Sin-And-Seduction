@@ -90,3 +90,6 @@ Cada mundo posee población persistente, un liderazgo propio y cuatro NPC con no
 ### Directivas civiles del comandante
 En mundos aliados, el comandante puede asignar una directiva de Equilibrio, Economía, Ciencia, Defensa o Diplomacia. Cada orden cambia permanentemente la distribución de especialistas del planeta: 18 puntos porcentuales pasan al área elegida y los otros equipos reducen su personal proporcionalmente. La industria, la investigación, la influencia y la capacidad de refuerzo usan el nuevo reparto; la decisión y composición se muestran en el informe del mundo y quedan guardadas por planeta.
 La directiva de Defensa también repara las defensas del planeta aliado cada ciclo; en mundos enemigos la seguridad dirige los refuerzos de frontera. El panel anticipa la protección por ciclo junto con los demás recursos.
+
+### Laboratorio y árbol tecnológico
+La investigación acumulada por las civilizaciones se puede invertir desde el panel del laboratorio en tres líneas permanentes, con tres niveles cada una: Rutas de abastecimiento añade créditos por mundo aliado; Doctrina de asalto aumenta el daño de sabotajes y asaltos; Reparación orbital reduce el daño al casco y amplía la reparación automática al cerrar ciclos. Cada nivel consume puntos científicos (45, 90 y 150); el saldo, los niveles y sus efectos se conservan en la campaña local.
