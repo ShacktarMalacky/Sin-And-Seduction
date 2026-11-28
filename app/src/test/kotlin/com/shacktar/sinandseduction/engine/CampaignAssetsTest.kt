@@ -101,6 +101,8 @@ class CampaignAssetsTest {
     fun campaignOperationsAndSaveArePresent() {
         val js = File("src/main/resources/static/game.js").readText()
         val html = File("src/main/resources/static/index.html").readText()
+        assertTrue(js.contains("e.pulse.parent?.remove(e.pulse);e.pulse.geometry.dispose()"), "Expired combat pulses must be removed from the scene before disposal")
+        assertTrue(js.contains("if(location.hostname.endsWith('.github.io'))"), "GitHub Pages must not poll a nonexistent backend")
         assertTrue(js.contains("function operation(action)"))
         assertTrue(js.contains("function nextCycle()"))
         assertTrue(js.split("function upgrade(){").size == 2, "The ES module must declare upgrade only once")
