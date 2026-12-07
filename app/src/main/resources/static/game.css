@@ -21,3 +21,14 @@
 .civ-enemy{color:var(--red)}.civ-hostile .civ-head{color:#f08a9a}.civ-hostile .civ-decision{border-left-color:#d6617c;background:#211219}.civ-hostile .civ-decision>span{color:#ee96a4}
 .civ-directives{margin-top:8px;padding-top:6px;border-top:1px solid #2d2835}.civ-directives[hidden]{display:none!important}.civ-policy-summary{margin-bottom:5px;color:#8c8395;font:7px 'DM Mono';letter-spacing:.07em}.civ-policy-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.civ-policy-button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:6px 3px;border:1px solid #383044;border-radius:5px;background:#13111a;color:#b9afc4;font:8px 'DM Mono';cursor:pointer;transition:border-color .18s,background .18s,color .18s}.civ-policy-button span{font-size:10px;color:#d3a5f1}.civ-policy-button:hover:not(:disabled){border-color:#986cbb;background:#21182a;color:#fff}.civ-policy-button.active,.civ-policy-button:disabled{border-color:#8557a3;background:#2a1c37;color:#e7caff;opacity:1;cursor:default}.civ-policy-button:focus-visible{outline:2px solid #c994f0;outline-offset:2px}@media(max-width:760px){.civ-policy-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.civ-policy-button{min-height:32px}}
 .technology-panel{margin-top:9px;padding-top:7px;border-top:1px solid #332b3d}.technology-head{display:flex;align-items:center;justify-content:space-between;gap:5px}.technology-head>b{color:#8ce4d5;font:8px 'DM Mono'}.technology-list{display:grid;gap:5px;margin-top:6px}.technology-item{display:grid;gap:5px;padding:6px;border:1px solid #2e2936;border-radius:5px;background:#100e17}.technology-copy>b{display:flex;align-items:center;gap:4px;color:#d6c7e1;font-size:9px}.technology-copy>b i{color:#cf9bee;font-style:normal}.technology-copy>small{display:block;margin-top:3px;color:#91889a;font-size:8px;line-height:1.4}.technology-item>button{width:100%;padding:5px;border:1px solid #624576;border-radius:4px;background:#261831;color:#e1b9fc;font:8px 'DM Mono';cursor:pointer}.technology-item>button:disabled{border-color:#302a35;background:#17141a;color:#71697a;cursor:default}.technology-item.maxed{border-color:#365a52}.technology-item.maxed .technology-copy>b{color:#9be2ca}.technology-item.maxed>button{border-color:#365a52;background:#14211d;color:#9be2ca}@media(max-width:760px){.technology-item{padding:7px}}
+
+/* Keep actionable campaign controls ahead of the longer civilization dossier. */
+.right-rail #target-details:not([hidden]){display:flex;flex-direction:column}
+.right-rail #target-details>.control-card{order:1}
+.right-rail #target-details>.planet-rewards{order:2}
+.right-rail #target-details>.mission-card{order:3}
+.right-rail #target-details>.operations-title{order:4}
+.right-rail #target-details>.operation-buttons{order:5}
+.right-rail #target-details>.secured-message{order:5}
+.right-rail #target-details>#colony-panel{order:6}
+.right-rail #target-details>#civilization-panel{order:7}
