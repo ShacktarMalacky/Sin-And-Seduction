@@ -93,3 +93,6 @@ La directiva de Defensa también repara las defensas del planeta aliado cada cic
 
 ### Laboratorio y árbol tecnológico
 La investigación acumulada por las civilizaciones se puede invertir desde el panel del laboratorio en tres líneas permanentes, con tres niveles cada una: Rutas de abastecimiento añade créditos por mundo aliado; Doctrina de asalto aumenta el daño de sabotajes y asaltos; Reparación orbital reduce el daño al casco y amplía la reparación automática al cerrar ciclos. Cada nivel consume puntos científicos (45, 90 y 150); el saldo, los niveles y sus efectos se conservan en la campaña local.
+
+### Recuperación de campaña y pruebas
+Cuando no quedan créditos suficientes para recargar o reparar una flota inutilizada, el botón permite cerrar el ciclo para recuperar energía, algo de casco y producción civil. El daño mostrado en las operaciones incluye las tecnologías desbloqueadas. El CI valida sintaxis y ejecuta pruebas de comportamiento de campaña con Node.js, además de las pruebas de Kotlin.
