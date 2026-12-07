@@ -31,14 +31,50 @@ function campaign(saved) {
   return {run:code=>vm.runInContext(code,context), element, storage};
 }
 
-test('zero credits and energy: free cycle remains available and advances production', () => {
-  const c = campaign(); c.run('state.credits=0;state.energy=0;render()');
+test('full energy permits a free cycle, even with zero credits, and advances production', () => {
+  const c = campaign(); c.run('state.credits=0;state.energy=state.maxEnergy;render()');
   assert.equal(c.element('cycle-button').disabled, false);
   assert.match(c.element('cycle-button').textContent, /CERRAR CICLO/);
   c.run('nextCycle()');
   assert.equal(c.run('state.cycle'), 2); assert.equal(c.run('state.energy'), 8);
   assert.ok(c.run('state.credits') > 0); assert.ok(c.run('state.civResearch') > 0);
   assert.equal(JSON.parse(c.storage.get('sin-seduction-campaign-v3')).cycle, 2);
+});
+
+test('full energy and available credits still advances rather than charging for a useless refill', () => {
+  const c = campaign(); c.run('state.credits=500;state.energy=state.maxEnergy;render()');
+  assert.equal(c.element('cycle-button').disabled, false);
+  assert.match(c.element('cycle-button').textContent, /CERRAR CICLO/);
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'), 2); assert.equal(c.run('state.energy'), 8);
+  assert.equal(c.run('state.credits'), 500 + 65 + 35);
+});
+
+test('real campaign operations: scouting reveals target and infiltration damages it and spends energy', () => {
+  const c = campaign(); c.run("state.selected='mercury';state.energy=8;render();operation('scout')");
+  assert.equal(c.run('state.worlds.mercury.scouted'), true);
+  assert.equal(c.run('state.energy'), 7);
+  const defense = c.run('state.worlds.mercury.defense');
+  c.run("operation('infiltrate')");
+  assert.equal(c.run('state.worlds.mercury.defense'), defense - 13);
+  assert.equal(c.run('state.energy'), 6);
+  assert.ok(c.run('state.xp') >= 38);
+});
+
+test('world selection changes active target and renders its civilization controls', () => {
+  const c = campaign(); c.run("selectWorld('venus',false)");
+  assert.equal(c.run('state.selected'), 'venus');
+  assert.match(c.element('planet-name').textContent, /Venus/);
+  assert.equal(c.element('operation-buttons').hidden, false);
+});
+
+test('a partial-energy affordable recharge remains distinct from a free full-energy cycle', () => {
+  const c = campaign(); c.run('state.credits=500;state.energy=2;render()');
+  assert.equal(c.element('cycle-button').disabled, false);
+  assert.match(c.element('cycle-button').textContent, /RECARGAR/);
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'), 1); assert.equal(c.run('state.energy'), 5);
+  assert.equal(c.run('state.credits'), 405);
 });
 
 test('insufficient credits with partial energy permits recovery; zero hull can also recover', () => {
