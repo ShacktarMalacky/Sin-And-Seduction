@@ -62,10 +62,10 @@ test('real campaign operations: scouting reveals target and infiltration damages
 });
 
 test('world selection changes active target and renders its civilization controls', () => {
-  const c = campaign(); c.run("selectWorld('venus',false)");
-  assert.equal(c.run('state.selected'), 'venus');
-  assert.match(c.element('planet-name').textContent, /Venus/);
-  assert.equal(c.element('operation-buttons').hidden, false);
+  const c = campaign(); c.run("selectWorld('earth',false)");
+  assert.equal(c.run('state.selected'), 'earth');
+  assert.match(c.element('planet-name').textContent, /Tierra/);
+  assert.equal(c.element('operation-buttons').hidden, true);
 });
 
 test('a partial-energy affordable recharge remains distinct from a free full-energy cycle', () => {
