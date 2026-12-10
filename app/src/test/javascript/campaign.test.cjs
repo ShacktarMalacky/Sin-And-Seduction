@@ -113,3 +113,35 @@ test('research spending persists and older saves receive default levels', () => 
   assert.equal(reloaded.run('state.civResearch'),5);
   reloaded.run("researchTechnology('arsenal')"); assert.equal(reloaded.run('state.technologies.arsenal'),1);
 });
+
+
+test('legacy campaigns migrate additively into the shipyard without changing progress', () => {
+  const c=campaign({cycle:9,credits:321,xp:245,worlds:{mercury:{defense:7,owner:'player',scouted:true}},log:[{message:'keep'}]});
+  assert.equal(c.run('state.cycle'),9); assert.equal(c.run('state.credits'),321);
+  assert.equal(c.run('state.worlds.mercury.defense'),7); assert.equal(c.run('state.worlds.mercury.owner'),'player');
+  assert.equal(c.run('state.ships.interceptor'),0); assert.equal(c.run('state.shipyardLevel'),1);
+  c.run('save()'); const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.cycle,9); assert.equal(saved.xp,245); assert.deepEqual(saved.ships,{interceptor:0,frigate:0,battleship:0});
+});
+
+test('shipyard purchase charges credits and food, holds supply capacity, and completes by cycles', () => {
+  const c=campaign(); c.run("state.selected='earth';state.credits=500;state.civFood=50;render();buildShip('interceptor')");
+  assert.equal(c.run('state.credits'),380); assert.equal(c.run('state.civFood'),42);
+  assert.equal(c.run('state.shipyardQueue.length'),1); assert.equal(c.run('state.shipyardQueue[0].remaining'),2);
+  c.run('nextCycle()'); assert.equal(c.run('state.ships.interceptor'),0); assert.equal(c.run('state.shipyardQueue[0].remaining'),1);
+  c.run('nextCycle()'); assert.equal(c.run('state.ships.interceptor'),1); assert.equal(c.run('state.shipyardQueue.length'),0);
+  assert.equal(c.run('fleetStrikeBonus()'),4); assert.equal(c.run('fleetCapacity()'),8);
+});
+
+test('shipyard rejects unresearched craft and insufficient resources without partial charges', () => {
+  const c=campaign(); c.run("state.selected='earth';state.credits=900;state.civFood=100;render();buildShip('frigate')");
+  assert.equal(c.run('state.credits'),900); assert.equal(c.run('state.civFood'),100); assert.equal(c.run('state.shipyardQueue.length'),0);
+  c.run("state.technologies.arsenal=1;state.civFood=0;buildShip('frigate')");
+  assert.equal(c.run('state.credits'),900); assert.equal(c.run('state.shipyardQueue.length'),0);
+});
+
+test('fleet inventory contributes a bounded force bonus to assault output', () => {
+  const c=campaign(); c.run('state.ships.interceptor=10;state.ships.frigate=3;state.ships.battleship=2');
+  assert.equal(c.run('fleetStrikeBonus()'),40); assert.equal(c.run('fleetEscortProtection()'),3);
+  assert.equal(c.run('assaultDamage()'),18+8+40);
+});
