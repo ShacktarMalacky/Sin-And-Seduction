@@ -201,3 +201,45 @@ test('legacy campaign migration assigns existing ships and preserves progress wi
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
   assert.equal(saved.xp,340); assert.equal(saved.cycle,12); assert.deepEqual(saved.battleHistory,[]);
 });
+
+test('legacy colony saves migrate new infrastructure levels without losing campaign progress', () => {
+  const c=campaign({cycle:14,credits:287,xp:415,worlds:{mars:{defense:3,owner:'player',scouted:true}},colonies:{mars:{economy:2,science:1,influence:0}}});
+  assert.equal(c.run('state.cycle'),14); assert.equal(c.run('state.credits'),287);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.run('state.colonies.mars'))),{economy:2,science:1,influence:0,power:0,supply:0});
+  c.run('save()');
+  const reloaded=campaign(JSON.parse(c.storage.get('sin-seduction-campaign-v3')));
+  assert.equal(reloaded.run('state.cycle'),14); assert.equal(reloaded.run('state.credits'),287);
+  assert.equal(reloaded.run('state.colonies.mars.economy'),2); assert.equal(reloaded.run('state.colonies.mars.power'),0);
+});
+
+test('fusion plants power ship production and logistics depots increase supplies and fleet tonnage', () => {
+  const c=campaign({worlds:{mars:{defense:3,owner:'player',scouted:true}}});
+  c.run("state.selected='mars';state.colonyFocus='power';state.credits=500;buildColony()");
+  assert.equal(c.run('state.colonies.mars.power'),1); assert.equal(c.run('shipyardPower()'),4);
+  c.run("state.colonyFocus='supply';buildColony()");
+  assert.equal(c.run('state.colonies.mars.supply'),1); assert.equal(c.run('fleetCapacity()'),12);
+  c.run("state.selected='earth';state.shipyardQueue=[{id:9,type:'battleship',total:2,remaining:2}];state.energy=state.maxEnergy;nextCycle()");
+  assert.equal(c.run('state.shipyardQueue[0].remaining'),1,'the powered dock advances its queued battleship');
+  assert.ok(c.run('state.civFood')>=12,'the logistics depot adds COM to the shared shipyard reserve');
+  assert.match(c.element('shipyard-power').textContent,/4 ⚡ POR CICLO/);
+  c.run('nextCycle()'); assert.equal(c.run('state.ships.battleship'),1);
+});
+
+test('shipyard power shortages pause high-demand orders, then resume after an additive colony upgrade', () => {
+  const c=campaign({worlds:{mars:{defense:3,owner:'player',scouted:true}},shipyardQueue:[{id:1,type:'battleship',total:1,remaining:1}]});
+  c.run('state.energy=state.maxEnergy;nextCycle()');
+  assert.equal(c.run('state.ships.battleship'),0); assert.equal(c.run('state.shipyardQueue[0].remaining'),1);
+  assert.match(c.run('state.log[0].message'),/esperan energía/);
+  c.run("state.selected='mars';state.colonyFocus='power';state.credits=300;buildColony();state.selected='earth';state.energy=state.maxEnergy;nextCycle()");
+  assert.equal(c.run('state.ships.battleship'),1); assert.equal(c.run('state.shipyardQueue.length'),0);
+});
+
+test('supply capacity is a hard fleet inventory limit and a depot unlocks the added tonnage', () => {
+  const c=campaign({worlds:{mars:{defense:3,owner:'player',scouted:true}},ships:{interceptor:9,frigate:0,battleship:0}});
+  c.run("state.selected='earth';state.credits=600;state.civFood=50;buildShip('interceptor')");
+  assert.equal(c.run('fleetTonnage()'),10);
+  assert.equal(c.run("buildShip('interceptor')"),false,'an order may not exceed available tonnage');
+  c.run("state.selected='mars';state.colonyFocus='supply';state.credits=600;buildColony();state.selected='earth';buildShip('interceptor')");
+  assert.equal(c.run('fleetTonnage()'),11);
+  assert.equal(c.run('fleetCapacity()'),12);
+});
