@@ -145,3 +145,57 @@ test('fleet inventory contributes a bounded force bonus to assault output', () =
   assert.equal(c.run('fleetStrikeBonus()'),40); assert.equal(c.run('fleetEscortProtection()'),3);
   assert.equal(c.run('assaultDamage()'),18+8+40);
 });
+
+test('operational groups allocate only owned reserve ships and persist selectable assignments', () => {
+  const c=campaign({cycle:4,credits:250,ships:{interceptor:2,frigate:1,battleship:0},fleets:[{id:'command',name:'Flota de mando',ships:{interceptor:0,frigate:0,battleship:0},status:'ready',engagedCycle:0}],selectedFleetId:'command'});
+  assert.equal(c.run("createFleet('Vanguardia')"),true);
+  const id=c.run('state.selectedFleetId');
+  assert.equal(c.run(`assignShip('${id}','interceptor',1)`),true);
+  assert.equal(c.run(`assignShip('${id}','frigate',1)`),true);
+  assert.equal(c.run(`assignShip('${id}','interceptor',1)`),true);
+  assert.equal(c.run(`assignShip('${id}','interceptor',1)`),false,'cannot assign more than inventory');
+  assert.equal(c.run('selectedFleetStrikeBonus()'),18);
+  assert.equal(c.run('selectedFleetEscort()'),1);
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.cycle,4); assert.equal(saved.fleets[1].ships.interceptor,2);
+  assert.equal(saved.fleets[1].ships.frigate,1);
+  const reloaded=campaign(saved);
+  assert.equal(reloaded.run('state.cycle'),4);
+  assert.equal(reloaded.run('selectedFleetStrikeBonus()'),18);
+  assert.equal(reloaded.run('state.credits'),250);
+});
+
+test('resolved assault uses the selected assigned fleet, records real result, and persists operation history', () => {
+  const c=campaign({cycle:3,energy:8,ships:{interceptor:2,frigate:0,battleship:0},selected:'mercury',worlds:{mercury:{defense:24,owner:'enemy',scouted:true}},fleets:[
+    {id:'command',name:'Flota de mando',ships:{interceptor:0,frigate:0,battleship:0},status:'ready',engagedCycle:0},
+    {id:'spear',name:'Vanguardia',ships:{interceptor:1,frigate:0,battleship:0},status:'ready',engagedCycle:0}],selectedFleetId:'spear'});
+  c.run("operation('assault')");
+  assert.equal(c.run('state.worlds.mercury.owner'),'player');
+  assert.equal(c.run('state.worlds.mercury.defense'),0);
+  assert.equal(c.run('state.battleHistory.length'),1);
+  assert.equal(c.run('state.battleHistory[0].action'),'assault');
+  assert.equal(c.run('state.battleHistory[0].beforeDefense'),24);
+  assert.equal(c.run('state.battleHistory[0].afterDefense'),0);
+  assert.equal(c.run('state.battleHistory[0].owner'),'player');
+  assert.equal(c.run('state.battleHistory[0].fleetId'),'spear');
+  assert.equal(c.run("state.fleets.find(f=>f.id==='spear').status"),'engaged');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.worlds.mercury.owner,'player');
+  const reloaded=campaign(saved);
+  assert.equal(reloaded.run('state.battleHistory.length'),1);
+  assert.equal(reloaded.run('state.battleHistory[0].afterDefense'),0);
+  assert.equal(reloaded.run("state.fleets.find(f=>f.id==='spear').status"),'engaged');
+});
+
+test('legacy campaign migration assigns existing ships and preserves progress without inventing battle history', () => {
+  const c=campaign({cycle:12,credits:876,xp:340,ships:{interceptor:3,frigate:1,battleship:0},worlds:{mercury:{defense:5,owner:'player',scouted:true}},log:[{message:'keep legacy'}]});
+  assert.equal(c.run('state.cycle'),12); assert.equal(c.run('state.credits'),876);
+  assert.equal(c.run('state.worlds.mercury.owner'),'player');
+  assert.equal(c.run('state.fleets.length'),1);
+  assert.equal(c.run('state.fleets[0].ships.interceptor'),3);
+  assert.equal(c.run('state.fleets[0].ships.frigate'),1);
+  assert.equal(c.run('state.battleHistory.length'),0);
+  c.run('save()');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.xp,340); assert.equal(saved.cycle,12); assert.deepEqual(saved.battleHistory,[]);
+});
