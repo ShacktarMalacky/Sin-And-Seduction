@@ -630,3 +630,15 @@ test('mobile layout leaves campaign panels scrollable above the canvas hit surfa
   assert.match(css, /\.map-area\s*\{pointer-events:none\}/);
   assert.match(css, /\.map-area\s+\.map-controls\s*\{pointer-events:auto\}/);
 });
+
+test('mobile target actions appear before the long NPC and research panels', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../../main/resources/static/game.css'), 'utf8');
+  assert.ok(html.indexOf('id="operation-buttons"') < html.indexOf('id="civilization-panel"'),
+    'primary operations must not be buried below the full civilization and technology tree');
+  assert.match(css, /\.map-area\{order:0;height:52vh;min-height:330px\}/);
+  assert.match(css, /\.right-rail\{order:1[^}]*\}\.left-rail\{order:2/,
+    'on narrow screens the selected target and its actions must precede the long commander panels');
+  assert.match(html, /game\.css\?v=mobile-actions-20261210b/,
+    'the mobile layout correction needs a fresh stylesheet URL');
+});
