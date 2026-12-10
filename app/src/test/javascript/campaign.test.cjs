@@ -699,3 +699,51 @@ test('confirmation dialog traps Tab and restores focus after either action', asy
   confirm.listeners.click(); assert.equal(await confirmed, true);
   assert.equal(document.activeElement, opener, 'confirming also restores focus');
 });
+
+test('all interactive campaign panels route delegated clicks to their owning actions', () => {
+  const start = source.indexOf('for(const[id,action]of[[');
+  const end = source.indexOf('\nasync function refreshServer()', start);
+  assert.ok(start >= 0 && end > start, 'the actual campaign listener block must remain identifiable');
+  const nodes = new Map();
+  function node(id) {
+    if (!nodes.has(id)) nodes.set(id, {id, dataset:{}, disabled:false, checked:false, listeners:{},
+      classList:{toggle(){}}, addEventListener(type, fn) { this.listeners[type] = fn; },
+      querySelector() { return {textContent:''}; }});
+    return nodes.get(id);
+  }
+  const calls=[];
+  const spy=name=>(...args)=>calls.push([name,...args]);
+  const state={fleets:[{}],colonyFocus:null,commander:'Commander'};
+  const context = vm.createContext({$:node, state, localStorage:{getItem(){return null;},setItem(){}},
+    operation:spy('operation'), resolveSectorIncident:spy('incident'), upgradeModule:spy('module'),
+    buildShip:spy('ship'), selectFleet:spy('fleet-select'), removeFleet:spy('fleet-remove'),
+    assignShip:spy('fleet-ship'), setCivilizationPolicy:spy('policy'), researchTechnology:spy('research'),
+    renderColonies:spy('render-colonies'), claimAchievement:spy('achievement'),
+    nextCycle:spy('cycle'), repairShip:spy('repair'), upgrade:spy('upgrade'),
+    upgradeShipyard:spy('shipyard'), negotiateAlliance:spy('alliance'), buildColony:spy('colony-build'),
+    save:spy('save'), toast:spy('toast'), soundOn:false, playTone(){}});
+  vm.runInContext(source.slice(start,end), context);
+  function tap(root, selector, dataset, disabled=false) {
+    const button={dataset, disabled};
+    const event={target:{closest(value){return value===selector?button:null;}}};
+    node(root).listeners.click(event);
+  }
+  tap('operation-buttons','button[data-op]',{op:'assault'});
+  tap('incident-card','button[data-incident-choice]',{incidentChoice:'shield'});
+  tap('module-list','button[data-module]',{module:'weapons'});
+  tap('ship-catalog','button[data-build-ship]',{buildShip:'frigate'});
+  tap('fleet-list','[data-fleet-select]',{fleetSelect:'command'});
+  tap('fleet-list','[data-fleet-remove]',{fleetRemove:'reserve'});
+  tap('fleet-list','[data-fleet-ship]',{fleetShip:'command:interceptor:1'});
+  tap('civ-policy-buttons','button[data-civ-policy]',{civPolicy:'industry'});
+  tap('technology-list','button[data-tech-upgrade]',{techUpgrade:'logistics'});
+  tap('colony-options','button[data-building]',{building:'science'});
+  tap('achievement-list','button[data-achievement]',{achievement:'first-world'});
+  tap('technology-list','button[data-tech-upgrade]',{techUpgrade:'arsenal'},true);
+  assert.equal(state.colonyFocus,'science');
+  assert.deepEqual(calls,[
+    ['operation','assault'],['incident','shield'],['module','weapons'],['ship','frigate'],
+    ['fleet-select','command'],['fleet-remove','reserve'],['fleet-ship','command','interceptor',1],
+    ['policy','industry'],['research','logistics'],['render-colonies'],['achievement','first-world']
+  ],'every delegated campaign panel must reach its real action, while disabled upgrades are ignored');
+});
