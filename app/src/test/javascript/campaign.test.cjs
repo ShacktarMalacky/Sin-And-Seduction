@@ -564,3 +564,69 @@ test('a newly signed pact remains productive through four complete closes, then 
   assert.equal(c.run('state.diplomaticPacts.mercury'),undefined);
   assert.equal(c.run("available(PLANETS.find(p=>p.id==='venus'))"),false,'the downstream route closes after the promised term');
 });
+
+test('every campaign DOM selector resolves before controls are bound', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+  const selectors = [...source.matchAll(/\$\('([^']+)'\)/g)].map(match => match[1]);
+  assert.ok(ids.size > 0, 'campaign HTML must contain its interactive DOM');
+  assert.deepEqual([...new Set(selectors.filter(id => !ids.has(id)))], [], 'a stale/misspelled ID would throw during startup and prevent all later listeners');
+});
+
+test('delegated click selectors have both a live root and a generated matching action', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+  const delegations = [...source.matchAll(/\$\('([^']+)'\)\.addEventListener\('click',event=>\{[^}]*?\.closest\('([^']+)'\)/g)];
+  assert.ok(delegations.length >= 8, 'expected delegated handlers for generated campaign actions');
+  for (const [, root, selector] of delegations) {
+    assert.ok(ids.has(root), `delegated root #${root} must exist`);
+    const dataAttribute = selector.match(/\[data-([a-z-]+)(?:=[^\]]+)?\]/)?.[1];
+    assert.ok(dataAttribute, `${selector} should delegate using a data-action attribute`);
+    assert.ok(source.includes(`data-${dataAttribute}`), `${selector} must be emitted by its campaign renderer`);
+  }
+  assert.match(html, /id="operation-buttons"[\s\S]*?id="op-scout"/);
+  assert.match(html, /id="incident-card"/);
+});
+
+test('real UI listeners route nested taps and ignore disabled delegated actions', () => {
+  const start = source.indexOf('for(const[id,action]of[[');
+  const end = source.indexOf('async function refreshServer()', start);
+  assert.ok(start > 0 && end > start, 'campaign listener block must remain identifiable');
+  const listeners = source.slice(start, end);
+  const nodes = new Map();
+  function node(id) {
+    if (!nodes.has(id)) nodes.set(id, {id, dataset:{}, disabled:false, checked:false,
+      classList:{toggle(){}}, addEventListener(type, fn) { this.listener = fn; },
+      querySelector() { return {textContent:''}; }});
+    return nodes.get(id);
+  }
+  const calls=[];
+  const context=vm.createContext({$:node, localStorage:{getItem(){return null;},setItem(){}},
+    operation:value=>calls.push(['operation',value]), resolveSectorIncident:value=>calls.push(['incident',value]),
+    researchTechnology:value=>calls.push(['technology',value]), negotiateAlliance:()=>calls.push(['alliance']),
+    nextCycle:()=>calls.push(['cycle']), toast(){}, save(){}, repairShip(){}, upgrade(){},
+    upgradeModule(){}, buildShip(){}, upgradeShipyard(){}, createFleet(){}, selectFleet(){},
+    removeFleet(){}, assignShip(){}, setCivilizationPolicy(){}, buildColony(){}, renderColonies(){},
+    claimAchievement(){}, prompt(){return null;}, soundOn:false});
+  vm.runInContext(listeners, context);
+  function tap(root, selector, button) {
+    const event={target:{closest(value){assert.equal(value,selector);return button;}}};
+    node(root).listener(event);
+  }
+  tap('operation-buttons','button[data-op]',{dataset:{op:'assault'},disabled:false});
+  tap('operation-buttons','button[data-op]',{dataset:{op:'corrupt'},disabled:true});
+  tap('incident-card','button[data-incident-choice]',{dataset:{incidentChoice:'repair'},disabled:false});
+  tap('technology-list','button[data-tech-upgrade]',{dataset:{techUpgrade:'logistics'},disabled:false});
+  node('alliance-button').listener();
+  node('cycle-button').listener();
+  assert.deepEqual(calls,[['operation','assault'],['incident','repair'],['technology','logistics'],['alliance'],['cycle']]);
+});
+
+test('mobile layout leaves campaign panels scrollable above the canvas hit surface', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../main/resources/static/game.css'), 'utf8');
+  assert.match(css, /@media\s*\(max-width:\s*760px\)\s*\{[^}]*html,body\s*\{[^}]*overflow:\s*auto/s);
+  assert.match(css, /\.left-rail,\.right-rail\s*\{position:relative;z-index:2\}/);
+  assert.match(css, /#space\s*\{[^}]*z-index:0;pointer-events:auto\}/);
+  assert.match(css, /\.map-area\s*\{pointer-events:none\}/);
+  assert.match(css, /\.map-area\s+\.map-controls\s*\{pointer-events:auto\}/);
+});
