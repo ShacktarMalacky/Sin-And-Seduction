@@ -148,7 +148,9 @@ test('fleet inventory contributes a bounded force bonus to assault output', () =
 
 test('operational groups allocate only owned reserve ships and persist selectable assignments', () => {
   const c=campaign({cycle:4,credits:250,ships:{interceptor:2,frigate:1,battleship:0},fleets:[{id:'command',name:'Flota de mando',ships:{interceptor:0,frigate:0,battleship:0},status:'ready',engagedCycle:0}],selectedFleetId:'command'});
-  assert.equal(c.run("createFleet('Vanguardia')"),true);
+  assert.equal(c.run("createFleet('Vanguardia & Alfa')"),true);
+  assert.equal(c.element('fleet-list').innerHTML.includes('Vanguardia &amp; Alfa'),true);
+  assert.equal(c.element('fleet-list').innerHTML.includes('Vanguardia &amp;amp; Alfa'),false);
   const id=c.run('state.selectedFleetId');
   assert.equal(c.run(`assignShip('${id}','interceptor',1)`),true);
   assert.equal(c.run(`assignShip('${id}','frigate',1)`),true);
@@ -157,7 +159,7 @@ test('operational groups allocate only owned reserve ships and persist selectabl
   assert.equal(c.run('selectedFleetStrikeBonus()'),18);
   assert.equal(c.run('selectedFleetEscort()'),1);
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
-  assert.equal(saved.cycle,4); assert.equal(saved.fleets[1].ships.interceptor,2);
+  assert.equal(saved.cycle,4); assert.equal(saved.fleets[1].name,'Vanguardia & Alfa'); assert.equal(saved.fleets[1].ships.interceptor,2);
   assert.equal(saved.fleets[1].ships.frigate,1);
   const reloaded=campaign(saved);
   assert.equal(reloaded.run('state.cycle'),4);
