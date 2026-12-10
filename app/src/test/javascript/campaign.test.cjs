@@ -291,6 +291,16 @@ test('late campaign fronts require their real research branches and reopen immed
   c.run('state.technologies.command=1');assert.equal(c.run("available(PLANETS.find(p=>p.id==='neptune'))"),true);
 });
 
+test('legacy campaigns retain full control of already conquered worlds despite new route gates', () => {
+  const c=campaign({selected:'neptune',worlds:{neptune:{defense:0,owner:'player',scouted:true}}});
+  c.run('render()');
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='neptune'))"),false,'new access research must still gate unowned fronts');
+  assert.equal(c.element('target-state').textContent,'CONTROLADO');
+  assert.equal(c.element('control-state').textContent,'BAJO TU CONTROL');
+  assert.equal(c.element('defense-value').textContent,'0 / 88');
+  assert.match(c.element('mission-text').textContent,/Toma el puesto exterior/);
+});
+
 test('task-force doctrine unlocks additional saved groups and boosts the selected fleet combat result', () => {
   const c=campaign({ships:{interceptor:1,frigate:0,battleship:0}});
   for(let i=2;i<=4;i++) assert.equal(c.run(`createFleet('Squadra ${i}')`),true);
