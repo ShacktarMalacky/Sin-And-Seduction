@@ -372,3 +372,64 @@ test('colony engineering expands actual construction capacity and multiplies rec
   assert.ok(c.run('state.credits')>=before+175,'the researched yield is actually paid on cycle close');
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));assert.equal(saved.technologies.terraforming,2);assert.equal(saved.colonies.mars.influence,1);
 });
+
+test('sector reports trigger every third campaign cycle and present actionable, resource-gated decisions', () => {
+  const c=campaign({cycle:2,energy:8,credits:200,civFood:10});
+  assert.equal(c.run('state.sectorIncident'),null);
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'),3);
+  assert.equal(c.run('state.sectorIncident.id'),'solar-flare');
+  assert.equal(c.run('state.sectorIncident.expiresCycle'),5);
+  assert.match(c.element('incident-card').innerHTML,/Erupción en la corona solar/);
+  c.run('state.energy=0;state.credits=0;state.civFood=0;save();render()');
+  assert.match(c.element('incident-card').innerHTML,/Vence tras el ciclo 5/);
+  assert.match(c.element('incident-card').innerHTML,/data-incident-choice="shield" disabled/,'unaffordable response is disabled');
+  assert.match(c.element('incident-card').innerHTML,/data-incident-choice="salvage"/);
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.deepEqual(saved.sectorIncident,{id:'solar-flare',triggeredCycle:3,expiresCycle:5});
+  assert.equal(saved.credits,0,'test resources are clamped to their explicit pre-decision values');
+});
+
+test('sector choices charge exact costs, apply bounded consequences once, and persist the resolution', () => {
+  const c=campaign({cycle:3,energy:2,credits:100,civFood:7,hull:70});
+  assert.equal(c.run("resolveSectorIncident('shield')"),false,'no incident can be fabricated before its scheduled trigger');
+  c.run('state.sectorIncident={id:"solar-flare",triggeredCycle:3,expiresCycle:5};save();render()');
+  assert.equal(c.run("resolveSectorIncident('unknown')"),false);
+  assert.equal(c.run("resolveSectorIncident('shield')"),true);
+  assert.equal(c.run('state.credits'),55); assert.equal(c.run('state.energy'),0);
+  assert.equal(c.run('state.civFood'),31); assert.equal(c.run('state.hull'),82);
+  assert.equal(c.run('state.sectorIncident'),null);
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.incidentHistory[0].choiceId,'shield');
+  const reloaded=campaign(saved);
+  assert.equal(reloaded.run('state.credits'),55); assert.equal(reloaded.run('state.energy'),0);
+  assert.equal(reloaded.run('state.incidentHistory.length'),1);
+  assert.equal(reloaded.run("resolveSectorIncident('shield')"),false,'resolved choices cannot be paid twice');
+});
+
+test('legacy campaign migration adds incident state without resetting existing campaign progress', () => {
+  const c=campaign({cycle:11,credits:321,xp:245,influence:17,worlds:{mercury:{defense:7,owner:'player',scouted:true}}});
+  assert.equal(c.run('state.sectorIncident'),null);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.run('state.incidentHistory'))),[]);
+  c.run('save()');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.cycle,11); assert.equal(saved.credits,321); assert.equal(saved.xp,245);
+  assert.equal(saved.influence,17); assert.equal(saved.worlds.mercury.defense,7);
+  assert.equal(saved.sectorIncident,null); assert.deepEqual(saved.incidentHistory,[]);
+});
+
+test('unanswered sector report applies its expiry penalty once, archives it, then schedules the next report', () => {
+  const c=campaign({cycle:5,energy:8,hull:80,influence:30,sectorIncident:{id:'solar-flare',triggeredCycle:3,expiresCycle:5}});
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'),6);
+  assert.equal(c.run('state.hull'),72,'cycle repair applies before the solar storm damages the hull');
+  assert.equal(c.run('state.influence'),25,'ignored report reduces influence');
+  assert.equal(c.run('state.incidentHistory[0].choiceId'),'expired');
+  assert.equal(c.run('state.sectorIncident.id'),'refugee-convoy');
+  assert.equal(c.run('state.incidentHistory.length'),1,'one expiration is recorded only once');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.sectorIncident.id,'refugee-convoy');
+  const reloaded=campaign(saved);
+  assert.equal(reloaded.run('state.incidentHistory.length'),1);
+  assert.equal(reloaded.run('state.hull'),72);
+});
