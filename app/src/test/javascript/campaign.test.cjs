@@ -104,13 +104,16 @@ test('damage preview matches actual damage with arsenal technology', () => {
   }
 });
 
-test('research spending persists and older saves receive default levels', () => {
-  const c=campaign({civResearch:50}); assert.equal(c.run('state.technologies.arsenal'),0);
-  c.run("researchTechnology('arsenal')"); assert.equal(c.run('state.technologies.arsenal'),1);
+test('research spending persists and older saves receive additive zero levels', () => {
+  const c=campaign({civResearch:95,credits:321,cycle:7,xp:245}); assert.equal(c.run('state.technologies.arsenal'),0);
+  assert.equal(c.run("researchTechnology('arsenal')"),false,'arsenal is gated by logistics I');
+  assert.equal(c.run('state.civResearch'),95);
+  c.run("researchTechnology('logistics');researchTechnology('arsenal')"); assert.equal(c.run('state.technologies.arsenal'),1);
   assert.equal(c.run('state.civResearch'),5);
-  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3')); assert.equal(saved.technologies.arsenal,1);
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3')); assert.equal(saved.technologies.arsenal,1);assert.equal(saved.technologies.orbital,0);assert.equal(saved.technologies.command,0);assert.equal(saved.technologies.terraforming,0);
+  assert.equal(saved.credits,321);assert.equal(saved.cycle,7);assert.equal(saved.xp,245);
   const reloaded=campaign(saved); assert.equal(reloaded.run('state.technologies.arsenal'),1);
-  assert.equal(reloaded.run('state.civResearch'),5);
+  assert.equal(reloaded.run('state.technologies.orbital'),0);assert.equal(reloaded.run('state.credits'),321);assert.equal(reloaded.run('state.civResearch'),5);
   reloaded.run("researchTechnology('arsenal')"); assert.equal(reloaded.run('state.technologies.arsenal'),1);
 });
 
@@ -242,4 +245,78 @@ test('supply capacity is a hard fleet inventory limit and a depot unlocks the ad
   c.run("state.selected='mars';state.colonyFocus='supply';state.credits=600;buildColony();state.selected='earth';buildShip('interceptor')");
   assert.equal(c.run('fleetTonnage()'),11);
   assert.equal(c.run('fleetCapacity()'),12);
+});
+
+
+test('research graph gates spending, applies branch rewards, and unlocks shipyard tiers and queue slots', () => {
+  const c=campaign({civResearch:2000,credits:2000});
+  assert.equal(c.run('technologyRequirementsMet(TECHNOLOGIES.find(t=>t.id==="arsenal"))'),false);
+  assert.equal(c.run("researchTechnology('arsenal')"),false); assert.equal(c.run('state.civResearch'),2000);
+  c.run("researchTechnology('logistics');researchTechnology('logistics');researchTechnology('arsenal');researchTechnology('repairs');researchTechnology('orbital')");
+  assert.equal(c.run('state.technologies.orbital'),1);
+  assert.equal(c.run('shipyardQueueCapacity()'),3,'orbital engineering adds a real production slot');
+  c.run("state.selected='earth';upgradeShipyard()");
+  assert.equal(c.run('state.shipyardLevel'),2,'orbital engineering unlocks yard tier II');
+  assert.equal(c.run('shipyardQueueCapacity()'),4);
+  assert.equal(c.run('state.credits'),1640,'the shipyard upgrade charges its actual credit cost');
+  c.run("researchTechnology('logistics');researchTechnology('repairs');researchTechnology('orbital')");
+  assert.equal(c.run('state.technologies.orbital'),2);
+  c.run('upgradeShipyard()'); assert.equal(c.run('state.shipyardLevel'),3,'orbital engineering rank II unlocks tier III');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.technologies.orbital,2);assert.equal(saved.shipyardLevel,3);assert.equal(saved.civResearch,1205);
+});
+
+test('research requirements visibly show blocked predecessors and concrete next-rank labels', () => {
+  const c=campaign({civResearch:500}); c.run('renderTechnologies()');
+  assert.match(c.element('technology-list').innerHTML,/Arquitectura orbital/);
+  assert.match(c.element('technology-list').innerHTML,/Rutas de abastecimiento NV 2/);
+  assert.match(c.element('technology-list').innerHTML,/BLOQUEADA/);
+  c.run("state.technologies.logistics=2;state.technologies.arsenal=1;state.technologies.repairs=1;renderTechnologies()");
+  assert.match(c.element('technology-list').innerHTML,/INVESTIGAR · 110 INV/);
+  assert.doesNotMatch(c.element('technology-list').innerHTML.match(/data-tech-node="orbital"[\s\S]*?<\/article>/)?.[0]||'',/BLOQUEADA/);
+});
+
+test('late campaign fronts require their real research branches and reopen immediately when met', () => {
+  const c=campaign({worlds:{mars:{defense:0,owner:'player',scouted:true},jupiter:{defense:58,owner:'enemy',scouted:false}}});
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='jupiter'))"),false,'Jupiter is gated by assault doctrine I');
+  c.run('state.technologies.arsenal=1');
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='jupiter'))"),true);
+  c.run("state.worlds.jupiter.owner='player';state.technologies.logistics=1");
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='saturn'))"),false,'Saturn requires supply routes II');
+  c.run('state.technologies.logistics=2'); assert.equal(c.run("available(PLANETS.find(p=>p.id==='saturn'))"),true);
+  c.run("state.worlds.saturn.owner='player';state.technologies.orbital=0");
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='uranus'))"),false);
+  c.run('state.technologies.orbital=1');assert.equal(c.run("available(PLANETS.find(p=>p.id==='uranus'))"),true);
+  c.run("state.worlds.uranus.owner='player'");assert.equal(c.run("available(PLANETS.find(p=>p.id==='neptune'))"),false);
+  c.run('state.technologies.command=1');assert.equal(c.run("available(PLANETS.find(p=>p.id==='neptune'))"),true);
+});
+
+test('task-force doctrine unlocks additional saved groups and boosts the selected fleet combat result', () => {
+  const c=campaign({ships:{interceptor:1,frigate:0,battleship:0}});
+  for(let i=2;i<=4;i++) assert.equal(c.run(`createFleet('Squadra ${i}')`),true);
+  assert.equal(c.run('state.fleets.length'),4);assert.equal(c.run("createFleet('Fifth')"),false);
+  c.run('state.technologies.command=1');
+  assert.equal(c.run('maxFleetGroups()'),5);assert.equal(c.run("createFleet('Fifth')"),true);
+  c.run("state.selectedFleetId='command';state.fleets[0].ships.interceptor=1");
+  assert.equal(c.run('selectedFleetStrikeBonus()'),7,'rank I adds three tactical damage to a one-interceptor strike');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.fleets.length,5);assert.equal(campaign(saved).run('state.fleets.length'),5);
+});
+
+test('colony engineering expands actual construction capacity and multiplies recurring facility output', () => {
+  const colony={economy:3,science:0,influence:0,power:0,supply:0};
+  const c=campaign({credits:2000,civResearch:1000,energy:8,colonies:{mars:colony},worlds:{mars:{defense:0,owner:'player',scouted:true}}});
+  c.run("state.colonies.mars={economy:3,science:3,influence:0,power:0,supply:0};state.selected='mars';state.colonyFocus='influence'");
+  assert.equal(c.run('colonyBuildingCapacity()'),6);
+  c.run('buildColony()');assert.equal(c.run('state.colonies.mars.influence'),0,'the unresearched capacity cap rejects building seven');
+  c.run("state.technologies.logistics=1;state.technologies.repairs=1;state.technologies.terraforming=1");
+  assert.equal(c.run('colonyBuildingCapacity()'),9);c.run('buildColony()');
+  assert.equal(c.run('state.colonies.mars.influence'),1);assert.equal(c.run('colonyYieldMultiplier()'),1.15);
+  c.run('state.technologies.terraforming=2;renderColonies()');
+  assert.equal(c.run('colonyYieldMultiplier()'),1.3);
+  assert.match(c.element('colony-status').textContent,/\+30% RENDIMIENTO/);
+  assert.match(c.element('colony-summary').textContent,/\+175 ¢/,'rank II increases three mining installations from 135 to 175 credits per cycle');
+  const before=c.run('state.credits');c.run('nextCycle()');
+  assert.ok(c.run('state.credits')>=before+175,'the researched yield is actually paid on cycle close');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));assert.equal(saved.technologies.terraforming,2);assert.equal(saved.colonies.mars.influence,1);
 });

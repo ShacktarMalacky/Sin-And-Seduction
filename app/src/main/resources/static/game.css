@@ -59,3 +59,19 @@
 .battle-record{padding:8px 9px;border:1px solid rgba(177,158,227,.12);border-radius:8px;background:rgba(20,16,38,.52);font-size:.65rem}
 .battle-record>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.battle-record>div b{color:#c8b5f5;font-size:.58rem;letter-spacing:.04em}.battle-record time,.battle-record small{color:#938ba5;font-size:.57rem}.battle-record>span{display:block;margin:4px 0;color:#e9e3f4}.battle-empty{margin:0;color:#938ba5;font-size:.65rem;line-height:1.5}
 @media(max-width:640px){.fleet-ship{grid-template-columns:minmax(0,1fr) 27px 18px 27px auto}.operational-fleet{padding:9px}.battle-record{padding:8px}}
+
+/* Research is a compact progression tree; every card names its real incoming gates. */
+.tech-progression{margin:5px 0 7px;padding:6px 7px;border-left:2px solid #9b73c9;background:linear-gradient(90deg,#24183188,transparent);color:#a99cb5;font-size:8px;line-height:1.45}
+.technology-list{gap:6px}
+.technology-item{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 8px 7px 11px;border:1px solid #302b3b;border-radius:6px;background:linear-gradient(115deg,#17131f,#100e16 75%);overflow:hidden}
+.technology-item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:#74627e}
+.technology-item.available::before{background:#68cfbd}.technology-item.active::before{background:#b18be0}.technology-item.locked::before{background:#d19b51}.technology-item.maxed::before{background:#75cba1}
+.technology-copy>b{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:#e1d7ed;font-size:9px;line-height:1.35}
+.technology-copy>b i{color:#d0a1f0;font-style:normal}.technology-copy>b em{margin-left:auto;color:#9c90a8;font:7px 'DM Mono';font-style:normal;white-space:nowrap}
+.technology-copy>small{margin-top:3px;color:#aaa1b2;font-size:8px;line-height:1.4}
+.tech-prerequisite{display:block;margin-top:5px;color:#8ce1d1;font:7px 'DM Mono';line-height:1.4;overflow-wrap:anywhere}
+.tech-prerequisite.unmet{color:#e2b46c}
+.technology-item>button{min-height:30px;padding:6px 8px;font-size:8px;letter-spacing:.015em}
+.technology-item.locked>button{border-color:#59452d;background:#211a11;color:#d1ad72}
+.technology-item.available{border-color:#4c766c}.technology-item.active{border-color:#614b78}
+@media(max-width:760px){.technology-panel{margin-top:12px;padding-top:10px}.technology-list{gap:8px}.technology-item{padding:9px 9px 8px 12px}.tech-progression{font-size:9px}.technology-copy>b{font-size:10px}.technology-copy>small{font-size:9px}.tech-prerequisite{font-size:8px}.technology-item>button{min-height:38px;font-size:9px}}
