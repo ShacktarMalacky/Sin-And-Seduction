@@ -313,6 +313,48 @@ test('task-force doctrine unlocks additional saved groups and boosts the selecte
   assert.equal(saved.fleets.length,5);assert.equal(campaign(saved).run('state.fleets.length'),5);
 });
 
+
+test('fleet maintenance is paid from produced COM each cycle and persists supplied status', () => {
+  const c=campaign({ships:{interceptor:1,frigate:0,battleship:0},civFood:0,fleets:[{id:'command',name:'Flota de mando',ships:{interceptor:1,frigate:0,battleship:0},status:'ready',engagedCycle:0}]});
+  assert.equal(c.run('fleetUpkeep(state.fleets[0])'),10);
+  c.run('state.civilizations.earth.food=0;state.technologies.command=1;nextCycle()');
+  assert.equal(c.run('state.fleets[0].supplied'),true);
+  assert.equal(c.run('selectedFleetStrikeBonus()'),7);
+  assert.equal(c.run('state.civFood'),62,'Earth generates 78 COM, consumes 6, and the interceptor upkeep is 10');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.fleets[0].supplied,true);assert.equal(campaign(saved).run('state.fleets[0].supplied'),true);
+  assert.match(c.element('fleet-list').innerHTML,/MANTENIMIENTO 10 COM\/CICLO/);
+});
+
+test('maintenance shortfall rations a fleet without negative stock and removes tactical bonuses until resupplied', () => {
+  const fleet={id:'command',name:'Flota de mando',ships:{interceptor:8,frigate:0,battleship:0},status:'ready',engagedCycle:0};
+  const c=campaign({ships:{interceptor:8,frigate:0,battleship:0},civFood:0,fleets:[fleet]});
+  c.run('state.civilizations.earth.food=0;state.technologies.command=1;nextCycle()');
+  assert.equal(c.run('state.civFood'),72,'insufficient 80 COM is not partially spent');
+  assert.equal(c.run('state.fleets[0].supplied'),false);
+  assert.equal(c.run('selectedFleetStrikeBonus()'),0);
+  assert.equal(c.run('selectedFleetEscort()'),0);
+  assert.match(c.element('fleet-list').innerHTML,/SIN SUMINISTRO/);
+  assert.match(c.element('event-log').innerHTML,/apoyo táctico suspendido/);
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(campaign(saved).run('state.fleets[0].supplied'),false);
+  c.run('state.civFood=100;nextCycle()');
+  assert.equal(c.run('state.fleets[0].supplied'),true,'the fleet automatically regains support when its upkeep is affordable');
+  assert.equal(c.run('selectedFleetStrikeBonus()'),19);
+});
+
+test('older fleet saves migrate to supplied status without changing legacy resources or assignments', () => {
+  const old={ships:{interceptor:2,frigate:0,battleship:0},fleets:[{id:'command',name:'Flota heredada',ships:{interceptor:2,frigate:0,battleship:0},status:'ready',engagedCycle:0}],civFood:37,credits:250,cycle:4};
+  const c=campaign(old);
+  assert.equal(c.run('state.fleets[0].supplied'),true);
+  assert.equal(c.run('state.ships.interceptor'),2);
+  assert.equal(c.run('state.civFood'),37);
+  assert.equal(c.run('state.credits'),250);
+  c.run('save()');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.cycle,4);assert.equal(saved.fleets[0].supplied,true);assert.equal(saved.ships.interceptor,2);
+});
+
 test('colony engineering expands actual construction capacity and multiplies recurring facility output', () => {
   const colony={economy:3,science:0,influence:0,power:0,supply:0};
   const c=campaign({credits:2000,civResearch:1000,energy:8,colonies:{mars:colony},worlds:{mars:{defense:0,owner:'player',scouted:true}}});
