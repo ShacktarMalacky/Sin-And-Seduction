@@ -445,7 +445,8 @@ test('frontier pact consumes both parties\' real costs, opens the next route, pe
   assert.equal(c.run('state.energy'),6);
   assert.equal(c.run('state.civilizations.mercury.influence'),4,'the NPC council contributes four influence');
   assert.equal(c.run('state.diplomaticPacts.mercury.signedCycle'),2);
-  assert.equal(c.run('state.diplomaticPacts.mercury.expiresCycle'),5);
+  assert.equal(c.run('state.diplomaticPacts.mercury.expiresCycle'),6,'four complete production closes follow the signing cycle');
+  assert.match(c.element('diplomacy-status').textContent,/4 cierre\(s\) productivo\(s\) restante\(s\)/);
   assert.equal(c.run('available(PLANETS.find(p=>p.id===\'venus\'))'),true,'a treaty grants an actual downstream route');
   assert.equal(c.run('state.worlds.mercury.owner'),'enemy','pacts do not counterfeit conquest or control');
   assert.equal(c.element('target-state').textContent,'PACTO');
@@ -456,7 +457,7 @@ test('frontier pact consumes both parties\' real costs, opens the next route, pe
   assert.equal(c.run('state.energy'),6,'blocked combat does not spend energy');
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
   const reloaded=campaign(saved);
-  assert.equal(reloaded.run('state.diplomaticPacts.mercury.expiresCycle'),5);
+  assert.equal(reloaded.run('state.diplomaticPacts.mercury.expiresCycle'),6);
   assert.equal(reloaded.run('available(PLANETS.find(p=>p.id===\'venus\'))'),true);
   assert.equal(reloaded.run('state.credits'),362);
 });
@@ -485,26 +486,32 @@ test('active pacts share only a bounded portion of the NPC faction\'s actual cyc
   assert.equal(treaty.run('state.worlds.mercury.defense'),24,'a negotiated faction does not receive hostile reinforcement');
 });
 
-test('pacts expire after their stated cycle, close the bridge, and are removed from the saved campaign', () => {
+test('legacy four-cycle pacts receive their missing settlement, then expire and close the bridge', () => {
   const c=campaign({cycle:4,energy:8,diplomaticPacts:{mercury:{signedCycle:1,expiresCycle:4}},worlds:{mercury:{defense:24,owner:'enemy',scouted:true}}});
   assert.equal(c.run('isPactActive(\'mercury\')'),true);
+  assert.equal(c.run('state.diplomaticPacts.mercury.expiresCycle'),5,'legacy +3 expiration is migrated additively to preserve the promised fourth production close');
   c.run('nextCycle()');
   assert.equal(c.run('state.cycle'),5);
+  assert.equal(c.run('isPactActive(\'mercury\')'),true,'the fourth settlement occurs before expiry');
+  assert.equal(c.run('state.civilizations.mercury.decision'),'Intercambio de pacto');
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'),6);
   assert.equal(c.run('isPactActive(\'mercury\')'),false);
   assert.equal(c.run('state.diplomaticPacts.mercury'),undefined);
   assert.equal(c.run('available(PLANETS.find(p=>p.id===\'venus\'))'),false,'the successor route closes when its only treaty bridge expires');
-  assert.equal(c.run('state.log.some(entry=>entry.message.includes(\"Pacto comercial vencido con Mercurio\"))'),true,'expiry is recorded in the campaign log even when the cycle summary is newer');
+  assert.equal(c.run('state.log.some(entry=>entry.message.includes("Pacto comercial vencido con Mercurio"))'),true,'expiry is recorded in the campaign log even when the cycle summary is newer');
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
   assert.equal(saved.diplomaticPacts.mercury,undefined);
   assert.equal(campaign(saved).run('isPactActive(\'mercury\')'),false);
 });
 
-test('older campaign saves acquire empty pact state without changing established progress', () => {
-  const c=campaign({cycle:18,credits:876,xp:340,influence:27,worlds:{mercury:{defense:5,owner:'player',scouted:true}},log:[{message:'legacy'}]});
-  assert.deepEqual(JSON.parse(JSON.stringify(c.run('state.diplomaticPacts'))),{});
+test('older campaign saves migrate campaign state and extend only an active legacy pact additively', () => {
+  const c=campaign({cycle:18,credits:876,xp:340,influence:27,worlds:{mercury:{defense:5,owner:'player',scouted:true}},diplomaticPacts:{venus:{signedCycle:17,expiresCycle:20}},log:[{message:'legacy'}]});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.run('state.diplomaticPacts'))),{venus:{signedCycle:17,expiresCycle:21}});
   assert.equal(c.run('state.cycle'),18);assert.equal(c.run('state.credits'),876);assert.equal(c.run('state.xp'),340);
   assert.equal(c.run('state.influence'),27);assert.equal(c.run('state.worlds.mercury.owner'),'player');
   c.run('save()');
   const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
-  assert.deepEqual(saved.diplomaticPacts,{});assert.equal(saved.cycle,18);assert.equal(saved.credits,876);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.diplomaticPacts)),{venus:{signedCycle:17,expiresCycle:21}});assert.equal(saved.cycle,18);assert.equal(saved.credits,876);
+  assert.equal(campaign(saved).run('state.diplomaticPacts.venus.expiresCycle'),21,'persisted migration is idempotent and does not extend the same treaty repeatedly');
 });
