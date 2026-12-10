@@ -647,6 +647,21 @@ test('mobile target actions appear before the long NPC and research panels', () 
     'the map toggle and primary target operations need phone-sized touch targets');
 });
 
+test('world-list rerenders restore keyboard focus to the same planet', () => {
+  let focused = null;
+  const target = {dataset: {world: 'venus'}, focus() { focused = this; }};
+  const document = {querySelectorAll(selector) { assert.equal(selector, '.world-item'); return [{dataset: {world: 'earth'}}, target]; }};
+  const context = vm.createContext({document});
+  const start = source.indexOf('function restoreWorldListFocus(');
+  const end = source.indexOf('\nfunction render(', start);
+  assert.ok(start >= 0 && end > start, 'world focus helper source boundary must exist');
+  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext("restoreWorldListFocus('venus')", context);
+  assert.equal(focused, target, 'rerendered planet entry should regain focus');
+  assert.match(source, /function render\(\)\{const focusedWorldId=document\.activeElement\?\.closest\?\.\('\.world-item'\)\?\.dataset\?\.world;/);
+  assert.match(source, /restoreWorldListFocus\(focusedWorldId\)/);
+});
+
 test('all native controls expose a visible keyboard-focus indicator', () => {
   const css = fs.readFileSync(path.join(__dirname, '../../main/resources/static/game.css'), 'utf8');
   assert.match(css, /:where\(button,input,select,textarea\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--cyan\)/,
