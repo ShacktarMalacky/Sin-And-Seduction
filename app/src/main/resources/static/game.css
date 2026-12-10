@@ -85,3 +85,8 @@
 .legend-dot.allied{background:#c28aff;box-shadow:0 0 7px #c28aff88}
 /* Consistent keyboard focus across every native campaign control. */
 :where(button,input,select,textarea):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+/* Keep the visual UI transparent to the 3D hit surface; restore controls on top. */
+.layout{pointer-events:none}
+.left-rail,.right-rail{pointer-events:auto}
+#space{pointer-events:auto}

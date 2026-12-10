@@ -639,7 +639,7 @@ test('mobile target actions appear before the long NPC and research panels', () 
   assert.match(css, /\.map-area\{order:0;height:52vh;min-height:330px\}/);
   assert.match(css, /\.right-rail\{order:1[^}]*\}\.left-rail\{order:2/,
     'on narrow screens the selected target and its actions must precede the long commander panels');
-  assert.match(html, /game\.css\?v=keyboard-focus-20261210d/,
+  assert.match(html, /game\.css\?v=canvas-hit-test-20261210e/,
     'the mobile layout correction needs a fresh stylesheet URL');
   assert.match(css, /@media\(max-width:380px\)\{\.top-status\{gap:4px\}\.map-controls label\.toggle-label\{display:flex/ ,
     'the orbit-trails toggle must remain reachable on narrow phones');
@@ -746,4 +746,39 @@ test('all interactive campaign panels route delegated clicks to their owning act
     ['fleet-select','command'],['fleet-remove','reserve'],['fleet-ship','command','interceptor',1],
     ['policy','industry'],['research','logistics'],['render-colonies'],['achievement','first-world']
   ],'every delegated campaign panel must reach its real action, while disabled upgrades are ignored');
+});
+
+test('3D canvas overlay lets planet taps through while campaign controls remain interactive', () => {
+  const html=fs.readFileSync(path.join(__dirname,'../../main/resources/static/index.html'),'utf8');
+  const css=fs.readFileSync(path.join(__dirname,'../../main/resources/static/game.css'),'utf8');
+  assert.ok(html.indexOf('<div id="space"')<html.indexOf('<main class="layout">'),
+    'the WebGL hit surface is a sibling below the visual control layout');
+  assert.match(css,/\.layout\s*\{[^}]*pointer-events:\s*none/s,
+    'the transparent layout parent must not intercept pointer events from the WebGL layer');
+  assert.match(css,/\.left-rail,\.right-rail\s*\{[^}]*pointer-events:\s*auto/s,
+    'visible campaign panels must retain their own pointer targets');
+  assert.match(css,/#space\s*\{[^}]*pointer-events:\s*auto/s,
+    'the WebGL root must remain a pointer target');
+  assert.match(css,/\.map-area\s*\{pointer-events:none\}/);
+  assert.match(css,/\.map-area \.map-controls\s*\{pointer-events:auto\}/,
+    'the orbit-trails toggle stays clickable above the canvas');
+
+  const start=source.indexOf('const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();');
+  const end=source.indexOf('\nfunction updateLabels()',start);
+  assert.ok(start>=0&&end>start,'canvas raycast handler should remain isolated from WebGL initialization');
+  const selected=[];
+  const node={listeners:{},addEventListener(type,fn){this.listeners[type]=fn;},
+    getBoundingClientRect(){return{left:10,top:20,width:400,height:300};}};
+  let projected=null,coordinates=null;
+  const pointer={set(x,y){coordinates=[x,y];}};
+  const ray={setFromCamera(point,camera){projected={point,camera};},
+    intersectObjects(objects,recursive){assert.deepEqual(objects,['planet-mesh']);assert.equal(recursive,false);return[{object:{userData:{planetId:'mars'}}}];}};
+  const camera={};
+  const context=vm.createContext({THREE:{Raycaster:function(){return ray;},Vector2:function(){return pointer;}},
+    renderer:{domElement:node},camera,selectable:['planet-mesh'],selectWorld:(...args)=>selected.push(args)});
+  vm.runInContext(source.slice(start,end),context);
+  node.listeners.pointerdown({clientX:210,clientY:170});
+  assert.deepEqual(coordinates,[0,0],'tap coordinates map to the center of the WebGL surface');
+  assert.equal(projected.camera,camera);
+  assert.deepEqual(selected,[['mars',true]],'a planet ray hit must select the world and request camera focus');
 });
