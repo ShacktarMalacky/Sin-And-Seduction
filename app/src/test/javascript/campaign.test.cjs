@@ -433,3 +433,78 @@ test('unanswered sector report applies its expiry penalty once, archives it, the
   assert.equal(reloaded.run('state.incidentHistory.length'),1);
   assert.equal(reloaded.run('state.hull'),72);
 });
+
+test('frontier pact consumes both parties\' real costs, opens the next route, persists, and blocks combat without claiming ownership', () => {
+  const c=campaign({cycle:2,credits:500,influence:50,energy:8,worlds:{mercury:{defense:24,owner:'enemy',scouted:true}},civilizations:{mercury:{influence:8}}});
+  c.run("state.selected='mercury';render()");
+  assert.equal(c.element('alliance-button').disabled,false,'a ready NPC council exposes a live negotiation');
+  assert.equal(c.run('available(PLANETS.find(p=>p.id===\'venus\'))'),false,'the successor route is closed before the agreement');
+  assert.equal(c.run('negotiateAlliance()'),true);
+  assert.equal(c.run('state.credits'),362,'Mercury pact costs 138 credits');
+  assert.equal(c.run('state.influence'),39,'Mercury pact costs 11 player influence');
+  assert.equal(c.run('state.energy'),6);
+  assert.equal(c.run('state.civilizations.mercury.influence'),4,'the NPC council contributes four influence');
+  assert.equal(c.run('state.diplomaticPacts.mercury.signedCycle'),2);
+  assert.equal(c.run('state.diplomaticPacts.mercury.expiresCycle'),5);
+  assert.equal(c.run('available(PLANETS.find(p=>p.id===\'venus\'))'),true,'a treaty grants an actual downstream route');
+  assert.equal(c.run('state.worlds.mercury.owner'),'enemy','pacts do not counterfeit conquest or control');
+  assert.equal(c.element('target-state').textContent,'PACTO');
+  assert.equal(c.element('alliance-button').disabled,true);
+  const defense=c.run('state.worlds.mercury.defense');
+  c.run("operation('assault')");
+  assert.equal(c.run('state.worlds.mercury.defense'),defense,'a protected ally cannot be attacked during the pact');
+  assert.equal(c.run('state.energy'),6,'blocked combat does not spend energy');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  const reloaded=campaign(saved);
+  assert.equal(reloaded.run('state.diplomaticPacts.mercury.expiresCycle'),5);
+  assert.equal(reloaded.run('available(PLANETS.find(p=>p.id===\'venus\'))'),true);
+  assert.equal(reloaded.run('state.credits'),362);
+});
+
+test('pact negotiations reject closed, unscouted, and unaffordable targets without partial charges', () => {
+  const c=campaign({credits:1000,influence:100,energy:8,civilizations:{venus:{influence:100}},worlds:{venus:{defense:34,owner:'enemy',scouted:true}}});
+  const before=c.run('JSON.stringify([state.credits,state.influence,state.energy,state.civilizations.venus.influence])');
+  assert.equal(c.run("(state.selected='venus',negotiateAlliance())"),false,'a later front is inaccessible until its predecessor is owned or allied');
+  assert.equal(c.run('JSON.stringify([state.credits,state.influence,state.energy,state.civilizations.venus.influence])'),before);
+  c.run("state.selected='mercury';state.worlds.mercury.scouted=true;state.credits=0;state.influence=100;state.energy=8;state.civilizations.mercury.influence=8;render()");
+  assert.equal(c.element('alliance-button').disabled,true,'insufficient credits disables negotiation in the interface');
+  assert.equal(c.run('negotiateAlliance()'),false);
+  assert.equal(c.run('state.influence'),100);assert.equal(c.run('state.energy'),8);assert.equal(c.run('state.civilizations.mercury.influence'),8);
+});
+
+test('active pacts share only a bounded portion of the NPC faction\'s actual cycle production', () => {
+  const base={cycle:2,worlds:{mercury:{defense:24,owner:'enemy',scouted:true}}};
+  const solo=campaign(base),treaty=campaign({...base,diplomaticPacts:{mercury:{signedCycle:1,expiresCycle:4}}});
+  const output=treaty.run('civilizationOutput(CIVILIZATION_PROFILES.mercury,state.civilizations.mercury.population,state.civilizations.mercury)');
+  const normal=solo.run('advanceCivilizations()'),trade=treaty.run('advanceCivilizations()');
+  assert.equal(trade.credits-normal.credits,Math.floor(output.credits*.3),'30% of credit production is the treaty tariff');
+  assert.equal(trade.food-normal.food,Math.min(Math.max(0,Math.floor(output.food*.3)),Math.max(0,treaty.run('state.civilizations.mercury.food')-Math.ceil(treaty.run('state.civilizations.mercury.population')/500))));
+  assert.equal(trade.research-normal.research,Math.floor(output.research*.3));
+  assert.equal(treaty.run("state.civilizations.mercury.decision"),'Intercambio de pacto');
+  assert.match(treaty.run("state.civilizations.mercury.reasoning"),/30% de los excedentes/);
+  assert.equal(treaty.run('state.worlds.mercury.defense'),24,'a negotiated faction does not receive hostile reinforcement');
+});
+
+test('pacts expire after their stated cycle, close the bridge, and are removed from the saved campaign', () => {
+  const c=campaign({cycle:4,energy:8,diplomaticPacts:{mercury:{signedCycle:1,expiresCycle:4}},worlds:{mercury:{defense:24,owner:'enemy',scouted:true}}});
+  assert.equal(c.run('isPactActive(\'mercury\')'),true);
+  c.run('nextCycle()');
+  assert.equal(c.run('state.cycle'),5);
+  assert.equal(c.run('isPactActive(\'mercury\')'),false);
+  assert.equal(c.run('state.diplomaticPacts.mercury'),undefined);
+  assert.equal(c.run('available(PLANETS.find(p=>p.id===\'venus\'))'),false,'the successor route closes when its only treaty bridge expires');
+  assert.equal(c.run('state.log.some(entry=>entry.message.includes(\"Pacto comercial vencido con Mercurio\"))'),true,'expiry is recorded in the campaign log even when the cycle summary is newer');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.equal(saved.diplomaticPacts.mercury,undefined);
+  assert.equal(campaign(saved).run('isPactActive(\'mercury\')'),false);
+});
+
+test('older campaign saves acquire empty pact state without changing established progress', () => {
+  const c=campaign({cycle:18,credits:876,xp:340,influence:27,worlds:{mercury:{defense:5,owner:'player',scouted:true}},log:[{message:'legacy'}]});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.run('state.diplomaticPacts'))),{});
+  assert.equal(c.run('state.cycle'),18);assert.equal(c.run('state.credits'),876);assert.equal(c.run('state.xp'),340);
+  assert.equal(c.run('state.influence'),27);assert.equal(c.run('state.worlds.mercury.owner'),'player');
+  c.run('save()');
+  const saved=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.deepEqual(saved.diplomaticPacts,{});assert.equal(saved.cycle,18);assert.equal(saved.credits,876);
+});
