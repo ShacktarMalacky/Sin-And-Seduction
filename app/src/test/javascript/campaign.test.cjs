@@ -639,6 +639,10 @@ test('mobile target actions appear before the long NPC and research panels', () 
   assert.match(css, /\.map-area\{order:0;height:52vh;min-height:330px\}/);
   assert.match(css, /\.right-rail\{order:1[^}]*\}\.left-rail\{order:2/,
     'on narrow screens the selected target and its actions must precede the long commander panels');
-  assert.match(html, /game\.css\?v=mobile-actions-20261210b/,
+  assert.match(html, /game\.css\?v=mobile-actions-20261210c/,
     'the mobile layout correction needs a fresh stylesheet URL');
+  assert.match(css, /@media\(max-width:380px\)\{\.top-status\{gap:4px\}\.map-controls label\.toggle-label\{display:flex/ ,
+    'the orbit-trails toggle must remain reachable on narrow phones');
+  assert.match(css, /@media\(max-width:760px\)\{\.map-controls label\{min-width:44px;min-height:44px;justify-content:center\}\.operation-button\{min-height:44px\}/,
+    'the map toggle and primary target operations need phone-sized touch targets');
 });
