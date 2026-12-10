@@ -515,3 +515,52 @@ test('older campaign saves migrate campaign state and extend only an active lega
   assert.deepEqual(JSON.parse(JSON.stringify(saved.diplomaticPacts)),{venus:{signedCycle:17,expiresCycle:21}});assert.equal(saved.cycle,18);assert.equal(saved.credits,876);
   assert.equal(campaign(saved).run('state.diplomaticPacts.venus.expiresCycle'),21,'persisted migration is idempotent and does not extend the same treaty repeatedly');
 });
+
+
+test('passive cycle influence completes its contract immediately and awards the persisted reward only once', () => {
+  const c=campaign({cycle:1,energy:8,influence:19,contractProgress:{influence:19},colonies:{mars:{economy:0,science:0,influence:1,power:0,supply:0}},worlds:{mars:{defense:0,owner:'player',scouted:true}}});
+  c.run('nextCycle()');
+  assert.ok(c.run('state.influence')>=20,'civilization and colony income cross the contract threshold');
+  assert.equal(c.run('state.contractProgress.influence'),c.run('state.influence'));
+  assert.ok(c.run("state.contractClaims.includes('influence')"));
+  assert.ok(c.run('state.credits')>=140,'the completed contract pays its 140-credit reward');
+  const persisted=JSON.parse(c.storage.get('sin-seduction-campaign-v3'));
+  assert.ok(persisted.contractClaims.includes('influence'));
+  const claimedCredits=c.run('state.credits');
+  c.run('nextCycle()');
+  assert.equal(c.run('state.contractClaims.filter(id=>id===\'influence\').length'),1);
+  assert.ok(c.run('state.credits')>claimedCredits,'normal cycle income continues without repeating the contract award');
+});
+
+test('selected fleet receives supply priority when the cycle stock cannot maintain every group', () => {
+  const c=campaign({civFood:20,ships:{interceptor:1,frigate:1,battleship:0},fleets:[
+    {id:'command',name:'Flota de mando',ships:{interceptor:1,frigate:0,battleship:0},status:'ready',engagedCycle:0},
+    {id:'reserve',name:'Reserva pesada',ships:{interceptor:0,frigate:1,battleship:0},status:'ready',engagedCycle:0}
+  ],selectedFleetId:'reserve'});
+  c.run('state.civFood=20;advanceFleetSupply()');
+  assert.equal(c.run("state.fleets.find(f=>f.id==='reserve').supplied"),true,'the selected frigate group receives its 20 COM upkeep first');
+  assert.equal(c.run("state.fleets.find(f=>f.id==='command').supplied"),false,'the other group is rationed without a partial charge');
+  assert.equal(c.run('state.civFood'),0);
+});
+
+test('a newly signed pact remains productive through four complete closes, then expires before the fifth', () => {
+  const c=campaign({cycle:2,credits:500,influence:50,energy:8,worlds:{mercury:{defense:24,owner:'enemy',scouted:true}},civilizations:{mercury:{influence:8}}});
+  c.run("state.selected='mercury';render()");
+  assert.equal(c.run('negotiateAlliance()'),true);
+  assert.equal(c.run('state.diplomaticPacts.mercury.expiresCycle'),6);
+  let settlements=0;
+  for(let i=0;i<4;i++){
+    c.run('state.energy=state.maxEnergy;nextCycle()');
+    assert.equal(c.run('isPactActive(\'mercury\')'),true,`pact remains active after production close ${i+1}`);
+    assert.equal(c.run('state.civilizations.mercury.decision'),'Intercambio de pacto',`Mercury settles on close ${i+1}`);
+    assert.match(c.run('state.civilizations.mercury.reasoning'),/exporta el 30%/);
+    settlements++;
+  }
+  assert.equal(settlements,4);
+  assert.equal(c.run('state.cycle'),6);
+  c.run('state.energy=state.maxEnergy;nextCycle()');
+  assert.equal(c.run('state.cycle'),7);
+  assert.equal(c.run('isPactActive(\'mercury\')'),false);
+  assert.equal(c.run('state.diplomaticPacts.mercury'),undefined);
+  assert.equal(c.run("available(PLANETS.find(p=>p.id==='venus'))"),false,'the downstream route closes after the promised term');
+});
