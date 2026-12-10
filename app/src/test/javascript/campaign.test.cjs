@@ -639,10 +639,48 @@ test('mobile target actions appear before the long NPC and research panels', () 
   assert.match(css, /\.map-area\{order:0;height:52vh;min-height:330px\}/);
   assert.match(css, /\.right-rail\{order:1[^}]*\}\.left-rail\{order:2/,
     'on narrow screens the selected target and its actions must precede the long commander panels');
-  assert.match(html, /game\.css\?v=mobile-actions-20261210c/,
+  assert.match(html, /game\.css\?v=keyboard-focus-20261210d/,
     'the mobile layout correction needs a fresh stylesheet URL');
   assert.match(css, /@media\(max-width:380px\)\{\.top-status\{gap:4px\}\.map-controls label\.toggle-label\{display:flex/ ,
     'the orbit-trails toggle must remain reachable on narrow phones');
   assert.match(css, /@media\(max-width:760px\)\{\.map-controls label\{min-width:44px;min-height:44px;justify-content:center\}\.operation-button\{min-height:44px\}/,
     'the map toggle and primary target operations need phone-sized touch targets');
+});
+
+test('all native controls expose a visible keyboard-focus indicator', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../main/resources/static/game.css'), 'utf8');
+  assert.match(css, /:where\(button,input,select,textarea\):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--cyan\)/,
+    'every native action control needs a consistent visible focus outline');
+});
+
+test('confirmation dialog traps Tab and restores focus after either action', async () => {
+  const start = source.indexOf('function confirmDialog(');
+  const end = source.indexOf('\nfunction renderLog(', start);
+  assert.ok(start >= 0 && end > start, 'confirmation dialog source boundary must exist');
+  const nodes = new Map();
+  const document = {activeElement: null, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; },
+    removeEventListener(type) { delete this.listeners[type]; }};
+  const makeNode = () => ({hidden: false, disabled: false, isConnected: true, listeners: {},
+    focus() { document.activeElement = this; }, addEventListener(type, fn) { this.listeners[type] = fn; },
+    removeEventListener(type) { delete this.listeners[type]; }});
+  const $ = id => { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); };
+  const context = vm.createContext({$, document});
+  vm.runInContext(source.slice(start, end), context);
+  const opener = makeNode(); document.activeElement = opener;
+  const dialog = vm.runInContext('confirmDialog({title:"Confirm",text:"Proceed?"})', context);
+  const confirm = $('modal-confirm'), cancel = $('modal-cancel');
+  assert.equal(document.activeElement, confirm, 'opening the modal must move focus inside it');
+  const dispatch = (key, shiftKey=false) => {
+    let prevented = false;
+    document.listeners.keydown({key, shiftKey, preventDefault() { prevented = true; }});
+    return prevented;
+  };
+  assert.equal(dispatch('Tab'), true); assert.equal(document.activeElement, cancel, 'Tab wraps from the last modal action');
+  assert.equal(dispatch('Tab', true), true); assert.equal(document.activeElement, confirm, 'Shift+Tab wraps to the last modal action');
+  assert.equal(dispatch('Escape'), false); assert.equal(await dialog, false);
+  assert.equal($('modal-backdrop').hidden, true); assert.equal(document.activeElement, opener, 'closing restores focus to the invoking control');
+
+  const confirmed = vm.runInContext('confirmDialog({title:"Confirm",text:"Proceed?"})', context);
+  confirm.listeners.click(); assert.equal(await confirmed, true);
+  assert.equal(document.activeElement, opener, 'confirming also restores focus');
 });
