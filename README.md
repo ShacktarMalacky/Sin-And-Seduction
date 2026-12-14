@@ -1,5 +1,9 @@
 # 🌘 Eclipse Nocturna — Conquista Solar
 
+**Jugar ahora:** [Abrir Eclipse Nocturna · Conquista Solar](https://shacktarmalacky.github.io/Sin-And-Seduction/)
+
+> El nombre histórico `Sin-And-Seduction` se conserva en la URL del repositorio para no romper GitHub Pages; el título visible del juego es Eclipse Nocturna.
+
 Núcleo de servidor MMORPG oscuro, escrito en Kotlin sobre Ktor. El repositorio reúne combate, seducción, corrupción, traición, clanes de sangre, eventos globales, WebSockets y persistencia PostgreSQL.
 
 ## Estado
