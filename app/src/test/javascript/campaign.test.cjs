@@ -565,6 +565,23 @@ test('a newly signed pact remains productive through four complete closes, then 
   assert.equal(c.run("available(PLANETS.find(p=>p.id==='venus'))"),false,'the downstream route closes after the promised term');
 });
 
+test('campaign backups reject malformed data and accept a compatible full save', () => {
+  const c = campaign();
+  assert.equal(c.run('validateCampaignBackup(null)'), false);
+  assert.equal(c.run("validateCampaignBackup({format:'wrong',version:1,campaign:{}})"), false);
+  assert.equal(c.run("validateCampaignBackup({format:'eclipse-nocturna-campaign',version:1,campaign:{cycle:0}})"), false);
+  assert.equal(c.run(`validateCampaignBackup({format:'eclipse-nocturna-campaign',version:1,campaign:initialState()})`), true);
+  assert.equal(c.run(`(()=>{const backup={format:'eclipse-nocturna-campaign',version:1,campaign:initialState()};backup.campaign.worlds.mercury.owner='invalid';return validateCampaignBackup(backup)})()`), false);
+});
+
+test('backup controls and upload input are wired to the campaign handlers', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
+  for (const id of ['export-button','import-button','campaign-file']) assert.match(html, new RegExp(`id=\"${id}\"`));
+  assert.match(source, /export-button.*exportCampaignBackup/);
+  assert.match(source, /import-button.*campaign-file/);
+  assert.match(source, /file\.size>2_000_000/);
+});
+
 test('every campaign DOM selector resolves before controls are bound', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
