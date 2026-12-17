@@ -624,7 +624,7 @@ test('real UI listeners route nested taps and ignore disabled delegated actions'
     nextCycle:()=>calls.push(['cycle']), toast(){}, save(){}, repairShip(){}, upgrade(){},
     upgradeModule(){}, buildShip(){}, upgradeShipyard(){}, createFleet(){}, selectFleet(){},
     removeFleet(){}, assignShip(){}, setCivilizationPolicy(){}, buildColony(){}, renderColonies(){},
-    claimAchievement(){}, prompt(){return null;}, soundOn:false});
+    claimAchievement(){}, exportCampaignBackup(){}, importCampaignBackup(){}, prompt(){return null;}, soundOn:false});
   vm.runInContext(listeners, context);
   function tap(root, selector, button) {
     const event={target:{closest(value){assert.equal(value,selector);return button;}}};
@@ -738,7 +738,7 @@ test('all interactive campaign panels route delegated clicks to their owning act
     renderColonies:spy('render-colonies'), claimAchievement:spy('achievement'),
     nextCycle:spy('cycle'), repairShip:spy('repair'), upgrade:spy('upgrade'),
     upgradeShipyard:spy('shipyard'), negotiateAlliance:spy('alliance'), buildColony:spy('colony-build'),
-    save:spy('save'), toast:spy('toast'), soundOn:false, playTone(){}});
+    save:spy('save'), toast:spy('toast'), exportCampaignBackup(){}, importCampaignBackup(){}, soundOn:false, playTone(){}});
   vm.runInContext(source.slice(start,end), context);
   function tap(root, selector, dataset, disabled=false) {
     const button={dataset, disabled};
