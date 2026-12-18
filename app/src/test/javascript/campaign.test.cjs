@@ -574,12 +574,37 @@ test('campaign backups reject malformed data and accept a compatible full save',
   assert.equal(c.run(`(()=>{const backup={format:'eclipse-nocturna-campaign',version:1,campaign:initialState()};backup.campaign.worlds.mercury.owner='invalid';return validateCampaignBackup(backup)})()`), false);
 });
 
+test('campaign backup logs reject malformed entries and imports preserve the saved campaign', async () => {
+  const c = campaign();
+  c.run('save()');
+  const key = 'sin-seduction-campaign-v3';
+  const before = c.storage.get(key);
+  const base = JSON.parse(c.run("JSON.stringify({format:BACKUP_FORMAT,version:1,campaign:initialState()})"));
+  for (const entry of [null, {time:'10:00', message:'crafted', type:'good\" onmouseover=\"alert(1)'}]) {
+    const payload = JSON.parse(JSON.stringify(base));
+    payload.campaign.log = [entry];
+    assert.equal(c.run(`validateCampaignBackup(${JSON.stringify(payload)})`), false);
+    await c.run(`importCampaignBackup({size:1,text:async()=>JSON.stringify(${JSON.stringify(payload)})})`);
+    assert.equal(c.storage.get(key), before, 'invalid backup must not overwrite the existing save');
+  }
+});
+
+test('existing campaign logs are normalized and rendered without attacker-controlled classes', () => {
+  const saved = {log:[null, {time:'10:00',message:'safe',type:'good\" onerror=\"alert(1)'}]};
+  const c = campaign(saved);
+  c.run('renderLog()');
+  assert.doesNotMatch(c.element('event-log').innerHTML, /onerror/);
+  assert.match(c.element('event-log').innerHTML, /class="log-entry "/);
+  assert.match(c.element('event-log').innerHTML, /safe/);
+});
+
 test('backup controls and upload input are wired to the campaign handlers', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../main/resources/static/index.html'), 'utf8');
   for (const id of ['export-button','import-button','campaign-file']) assert.match(html, new RegExp(`id=\"${id}\"`));
   assert.match(source, /export-button.*exportCampaignBackup/);
   assert.match(source, /import-button.*campaign-file/);
   assert.match(source, /file\.size>2_000_000/);
+  assert.match(html, /game\.js\?v=campaign-backup-security-20261218a/);
 });
 
 test('every campaign DOM selector resolves before controls are bound', () => {
